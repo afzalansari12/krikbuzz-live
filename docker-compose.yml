@@ -1,0 +1,32 @@
+# Two app servers sharing Postgres and Redis: http://localhost:8081 and http://localhost:8082
+x-app: &app
+  build: .
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_started }
+  environment: &env
+    PORT: 8080
+    DATABASE_URL: postgres://krikbuzz:krikbuzz@db/krikbuzz
+    REDIS_URL: redis://redis:6379
+    ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    GROQ_API_KEY: ${GROQ_API_KEY:-}
+    OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+
+services:
+  app1:
+    <<: *app
+    ports: ["8081:8080"]
+  app2:
+    <<: *app
+    ports: ["8082:8080"]
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: krikbuzz, POSTGRES_PASSWORD: krikbuzz, POSTGRES_DB: krikbuzz }
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U krikbuzz"], interval: 2s, retries: 20 }
+  redis:
+    image: redis:7-alpine
+volumes:
+  db:
