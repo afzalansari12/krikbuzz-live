@@ -101,6 +101,13 @@ export class LiveMatch {
     return work;
   }
 
+  /** Reads any balls this server hasn't been told about. */
+  sync(): Promise<void> {
+    const work = this.queue.then(() => this.catchUp(true));
+    this.queue = work.catch(() => {});
+    return work;
+  }
+
   private async catchUp(announce: boolean): Promise<void> {
     const rows = await this.db.query<{ body: Ball }>("select body from balls where match_id = $1 and seq > $2 order by seq", [this.id, this.lastSeq]);
     for (const { body } of rows) this.append(body, announce);

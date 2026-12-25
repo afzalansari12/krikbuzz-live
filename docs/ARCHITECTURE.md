@@ -61,7 +61,7 @@ The first page load is a smaller worry, since the files can sit on a CDN.
 | What | What happens |
 | --- | --- |
 | The bowling server crashes | Another takes over when the lease runs out. In a test with a hard kill, the gap between two balls was 5 seconds, once. A normal shutdown hands over at once |
-| Redis goes down | Each server serves its own fans, and the server that bowls keeps going. Fans on other servers wait until Redis returns, then get the missed balls. Rate limits count per server |
+| Redis goes down | Every server also looks in the database twice a second, so balls still reach all fans, a little later. Chat and commentary stay on the server they came from. Rate limits count per server |
 | The database goes down | No balls are bowled, and the server keeps trying. Fans stay connected |
 | The AI is slow, down or out of quota | Templates, rules and the word list take over |
 

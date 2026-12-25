@@ -2,7 +2,7 @@ import type { MatchStatus } from "../../shared/types.ts";
 import type { Db } from "./db.ts";
 import type { Bowled, LiveMatch, Scorer } from "./matches.ts";
 
-const WATCH_MS = 1000;
+const WATCH_MS = 500;
 
 /**
  * Runs on every server, but only the one holding a match's lease bowls it. If
@@ -24,10 +24,12 @@ export class Runner {
   start(): void {
     const watch = async () => {
       try {
-        for (const row of await this.db.query<{ id: string; status: MatchStatus; interval_ms: number }>("select id, status, interval_ms from matches")) {
+        for (const row of await this.db.query<{ id: string; status: MatchStatus; interval_ms: number; last_seq: number }>("select id, status, interval_ms, last_seq from matches")) {
           const match = this.matches.get(row.id);
           if (!match) continue;
           match.status = row.status;
+          // Normally the bus has brought the ball already. This is for when Redis is down.
+          if (row.last_seq > match.lastSeq) await match.sync();
           if ((row.status === "live" || match.loops) && !this.loops.has(row.id)) this.run(match, row.interval_ms);
         }
       } catch (err) {
