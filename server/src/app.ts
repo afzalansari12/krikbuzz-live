@@ -245,6 +245,7 @@ export async function createApp(config: Config, opts: { llm?: Llm; webDir?: stri
         match.status = "scheduled";
       }
     } else throw new HttpError(400, "invalid_action", "action must be start, stop or step.");
+    if (action !== "step") bus.publish({ type: "status", matchId: match.id, status: match.status });
     res.json({ match: match.summary() });
   });
 
