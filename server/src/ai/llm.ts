@@ -4,7 +4,9 @@ interface Provider {
   key: string;
   model: string;
   extra: Record<string, unknown>;
-  pausedUntil: number;
+  /** Commentary and fans' own requests rest separately, so a quota hit by one doesn't silence the other. */
+  pausedUntil: { background: number; live: number };
+  lastStatus: number | null;
 }
 
 const env = process.env;
@@ -31,11 +33,14 @@ export interface LlmRequest {
   input: unknown;
   timeoutMs: number;
   maxTokens?: number;
+  /** For work nobody is waiting on, such as commentary. */
+  background?: boolean;
 }
 
 export interface Llm {
   readonly names: string[];
   readonly available: boolean;
+  readonly backgroundAvailable: boolean;
   /** The model's JSON reply, or null when no provider gave a usable one in time. */
   json(req: LlmRequest): Promise<unknown>;
 }
@@ -45,52 +50,79 @@ export class LlmChain implements Llm {
   private readonly providers: Provider[];
 
   constructor(providers: { name: string; url: string; key: string | undefined; model: string; extra: Record<string, unknown> }[] = KNOWN) {
-    this.providers = providers.flatMap((p) => (p.key ? [{ ...p, key: p.key, pausedUntil: 0 }] : []));
+    this.providers = providers.flatMap((p) => (p.key ? [{ ...p, key: p.key, pausedUntil: { background: 0, live: 0 }, lastStatus: null }] : []));
   }
 
   get names(): string[] {
     return this.providers.map((p) => `${p.name}:${p.model}`);
   }
   get available(): boolean {
-    return this.providers.some((p) => p.pausedUntil <= Date.now());
+    return this.providers.some((p) => p.pausedUntil.live <= Date.now());
+  }
+  get backgroundAvailable(): boolean {
+    return this.providers.some((p) => p.pausedUntil.background <= Date.now());
+  }
+  /** Whether each provider is answering, for checking a deployment. Holds no keys. */
+  status(): { provider: string; model: string; lastStatus: number | null; commentaryPaused: boolean }[] {
+    return this.providers.map((p) => ({
+      provider: p.name, model: p.model, lastStatus: p.lastStatus, commentaryPaused: p.pausedUntil.background > Date.now(),
+    }));
   }
 
   async json(req: LlmRequest): Promise<unknown> {
     const deadline = Date.now() + req.timeoutMs;
-    for (const p of this.providers) {
-      const left = deadline - Date.now();
-      if (p.pausedUntil > Date.now() || left < 300) continue;
-      try {
-        const res = await fetch(p.url, {
-          method: "POST",
-          signal: AbortSignal.timeout(left),
-          headers: { authorization: `Bearer ${p.key}`, "content-type": "application/json" },
-          body: JSON.stringify({
-            model: p.model,
-            temperature: 0.4,
-            max_tokens: req.maxTokens ?? 800,
-            response_format: { type: "json_object" },
-            messages: [
-              { role: "system", content: req.system },
-              { role: "user", content: JSON.stringify(req.input) },
-            ],
-            ...p.extra,
-          }),
-        });
-        if (!res.ok) {
-          const wait = Number(res.headers.get("retry-after")) * 1000;
-          // A bad key or model won't fix itself soon. A quota or an outage might.
-          p.pausedUntil = Date.now() + (res.status === 429 || res.status >= 500 ? Math.min(Math.max(wait || 30_000, 5_000), 600_000) : 600_000);
-          console.error(`[llm] ${p.name} answered ${res.status}:`, (await res.text()).slice(0, 200));
-          continue;
+    const lane = req.background ? "background" : "live";
+    // A fan is waiting, so a busy provider gets a second try. Commentary just waits for its next turn.
+    for (let attempt = 0; attempt < (req.background ? 1 : 2); attempt++) {
+      let busy = false;
+      for (const p of this.providers) {
+        const left = deadline - Date.now();
+        if (p.pausedUntil[lane] > Date.now() || left < 300) continue;
+        try {
+          const res = await this.request(p, req, left);
+          p.lastStatus = res.status;
+          if (res.ok) return readReply(await res.json());
+          console.error(`[llm] ${p.name} answered ${res.status}:`, (await res.text()).slice(0, 300));
+          if (res.status === 429 || res.status >= 500) {
+            busy = true;
+            const wait = Number(res.headers.get("retry-after")) * 1000 || 0;
+            if (req.background) p.pausedUntil.background = Date.now() + Math.min(Math.max(wait, 60_000), 600_000);
+            else if (attempt > 0) p.pausedUntil.live = Date.now() + 5000;
+          } else {
+            // A bad key or model name won't fix itself.
+            p.pausedUntil.background = p.pausedUntil.live = Date.now() + 600_000;
+          }
+        } catch (err) {
+          console.error(`[llm] ${p.name} failed:`, (err as Error).message);
         }
-        const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-        const content = body.choices?.[0]?.message?.content ?? "";
-        return JSON.parse(content.replace(/^\s*```(?:json)?|```\s*$/g, ""));
-      } catch (err) {
-        console.error(`[llm] ${p.name} failed:`, (err as Error).message);
       }
+      if (!busy) break;
+      await new Promise((r) => setTimeout(r, 500));
     }
     return null;
   }
+
+  private request(p: Provider, req: LlmRequest, timeoutMs: number): Promise<Response> {
+    return fetch(p.url, {
+      method: "POST",
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { authorization: `Bearer ${p.key}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        model: p.model,
+        temperature: 0.4,
+        max_tokens: req.maxTokens ?? 800,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: req.system },
+          { role: "user", content: JSON.stringify(req.input) },
+        ],
+        ...p.extra,
+      }),
+    });
+  }
+}
+
+function readReply(body: unknown): unknown {
+  const content = (body as { choices?: { message?: { content?: string } }[] }).choices?.[0]?.message?.content ?? "";
+  return JSON.parse(content.replace(/^\s*```(?:json)?|```\s*$/g, ""));
 }

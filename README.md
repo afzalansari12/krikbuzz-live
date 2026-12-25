@@ -48,6 +48,8 @@ Limits of the free plans, as published in December 2026:
 - Neon's free plan has 100 compute hours a month, about 400 hours of this app. It suits a service that sleeps, not one kept awake all month.
 - Free AI quotas are small. The app batches commentary, asks for it only while someone is watching, and stops at `COMMENTARY_CALLS_PER_DAY`. After that it uses templates.
 
+**Keep the database close.** Every ball is stored before it is sent, which takes one trip to the database. Pick the same region for both: Singapore in Neon matches `render.yaml`.
+
 Any other host that runs a `Dockerfile` works too. With one server and a persistent disk mounted at `/app/data`, you can leave `DATABASE_URL` out.
 
 ## API
@@ -59,12 +61,14 @@ Send `Authorization: Bearer <token>` where a login is needed. Errors are `{ "err
 | `GET /api/health` | | `{ "status": "ok" }` |
 | `POST /api/auth/signup` `{email, password, name}` | | 201 with `{ token, user }`. 409 if the email is taken |
 | `POST /api/auth/login` `{email, password}` | | `{ token, user }` |
+| `GET /api/ai` | | Which AI models are set and how they last answered |
 | `GET /api/matches`, `GET /api/matches/:id` | | Score, target, `lastSeq` and `nextOver`, the over open for predictions |
 | `GET /api/matches/:id/balls?since=<seq>` | | `{ balls }`, every ball after `since`, plus their commentary |
 | `POST /api/matches/:id/predictions` `{innings, over, bucket}` | Fan | 409 `over_locked` or `already_predicted` |
 | `GET /api/matches/:id/predictions` | Fan | Your own picks |
 | `GET /api/matches/:id/leaderboard` | | `{ leaderboard }`, across all rounds of the match |
 | `GET`, `POST /api/matches/:id/chat` `{text}` | To post | 422 if blocked, 429 after 5 messages in 10 seconds |
+| `DELETE /api/matches/:id/chat/:messageId` | Fan | Your own message, or any as admin |
 | `POST /api/matches/:id/ask` `{question}` | Fan | `{ answer, answered, lookups, planner }` |
 | `POST /api/matches/:id/simulate` | Admin | `{action: "start" \| "stop" \| "step", intervalMs?, balls?}`. The demo can't be stopped |
 | `WS /ws?matchId=<id>&since=<seq>` | | Missed balls, then live ones |

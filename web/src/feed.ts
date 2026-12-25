@@ -210,6 +210,9 @@ export class Feed {
       case "chat":
         this.mergeChat([m.message]);
         break;
+      case "chat-removed":
+        this.dropChat(m.id);
+        break;
       case "leaderboard":
         this.set({ leaderboard: m.leaderboard });
         break;
@@ -269,6 +272,10 @@ export class Feed {
   mergeChat(messages: ChatMessage[]): void {
     const all = new Map([...(this.snap.chat ?? []), ...messages].map((m) => [m.id, m]));
     this.set({ chat: [...all.values()].sort((a, b) => a.id - b.id).slice(-100) });
+  }
+
+  dropChat(id: number): void {
+    this.set({ chat: this.snap.chat?.filter((m) => m.id !== id) ?? null });
   }
 
   private get key(): string {

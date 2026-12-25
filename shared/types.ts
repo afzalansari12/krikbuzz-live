@@ -163,6 +163,7 @@ export type ServerMessage =
   | ({ type: "commentary"; matchId: string } & Commentary)
   | ({ type: "summary"; matchId: string } & InningsSummary)
   | { type: "chat"; matchId: string; message: ChatMessage }
+  | { type: "chat-removed"; matchId: string; id: number }
   | { type: "leaderboard"; matchId: string; leaderboard: LeaderboardRow[] }
   | { type: "status"; matchId: string; status: MatchStatus }
   | { type: "viewers"; matchId: string; viewers: number }

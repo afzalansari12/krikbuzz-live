@@ -79,6 +79,7 @@ describe("Ask the match", () => {
     ["what is the target?", "There is no target yet: Jaipur Jackals are still batting first, on 14/1."],
     ["what happened in over 9", "Over 9 hasn't been bowled yet."],
     ["score of Kochi Kraits", "Kochi Kraits haven't batted yet."],
+    ["Bhai, sabse zyada wicket kisne liye hain?", "Hari Pillai has the best figures: 1/14 in 0.5 overs."],
     ["sabse zyada run kisne banaye?", "Veer Rathore is the top scorer with 11 off 3 balls (not out)."],
   ])("%s", async (q, a) => expect(await answer(q)).toBe(a));
 

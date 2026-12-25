@@ -26,11 +26,17 @@ afterAll(() => {
 
 const chain = (...paths: string[]) => new LlmChain(paths.map((p) => ({ name: p, url: base + p, key: "k", model: "m", extra: {} })));
 
-it("moves to the next provider on a quota error and rests the first", async () => {
+it("moves to the next provider on a quota error", async () => {
   const llm = chain("/busy", "/fenced");
   expect(await llm.json({ system: "", input: {}, timeoutMs: 2000 })).toEqual({ allow: false });
   await llm.json({ system: "", input: {}, timeoutMs: 2000 });
-  expect(hits).toEqual(["/busy", "/fenced", "/fenced"]);
+  expect(hits).toEqual(["/busy", "/fenced", "/busy", "/fenced"]);
+});
+it("keeps answering fans while commentary rests", async () => {
+  const llm = chain("/busy");
+  await llm.json({ system: "", input: {}, timeoutMs: 1000, background: true });
+  expect(llm.backgroundAvailable).toBe(false);
+  expect(llm.available).toBe(true);
 });
 it("gives up in time, and says when it can't be used", async () => {
   const began = Date.now();

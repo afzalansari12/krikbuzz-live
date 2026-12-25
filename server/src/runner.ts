@@ -1,6 +1,7 @@
 import type { MatchStatus } from "../../shared/types.ts";
 import type { Db } from "./db.ts";
-import type { Bowled, LiveMatch, Scorer } from "./matches.ts";
+import type { LiveMatch } from "./matches.ts";
+import type { Bowled, Scorer } from "./scorer.ts";
 
 const WATCH_MS = 500;
 

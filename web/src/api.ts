@@ -49,6 +49,7 @@ export const api = {
   balls: (id: string, since: number) => call<{ balls: Ball[]; commentary: Commentary[] }>("GET", `/matches/${id}/balls?since=${since}`),
   chat: (id: string) => call<{ messages: ChatMessage[] }>("GET", `/matches/${id}/chat`),
   say: (id: string, text: string) => call<{ message: ChatMessage }>("POST", `/matches/${id}/chat`, { text }),
+  unsay: (id: string, message: number) => call("DELETE", `/matches/${id}/chat/${message}`),
   predict: (id: string, b: { innings: number; over: number; bucket: string }) => call<{ prediction: Prediction }>("POST", `/matches/${id}/predictions`, b),
   predictions: (id: string) => call<{ predictions: Prediction[] }>("GET", `/matches/${id}/predictions`),
   leaderboard: (id: string) => call<{ leaderboard: LeaderboardRow[] }>("GET", `/matches/${id}/leaderboard`),

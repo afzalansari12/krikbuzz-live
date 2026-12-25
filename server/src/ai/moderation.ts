@@ -16,7 +16,7 @@ jhatu jhaatu hijra tatti suar mc bc bkl mkc
 मादरचोद बहनचोद भोसड़ीके भोसडीके चूतिया चुतिया गांडू रंडी हरामी हरामज़ादा कुत्ता कुत्ते कमीना लौड़ा लंड`.split(/\s+/));
 // Long enough that finding them inside a run of joined-up letters is no accident.
 const STEMS = ["fuck", "motherf", "madarch", "bhench", "behench", "bhosdi", "chutiy", "nigger", "faggot", "asshole", "haramza"];
-const PHRASES = /\b(kill (yourself|urself|you)|kys|go die|mar ja+|i will (kill|find|hurt) you|(teri|tere|tumhari) (maa|ma|behen|behan)|you (are |r )?(all )?(an? )?(fat |stupid |ugly |dumb )*(idiots?|morons?|losers?|trash|garbage|pathetic|stupid|ugly|shit))\b/;
+const PHRASES = /\b((disgusting|worthless|useless|pathetic) (person|human|idiot|creature)|waste of (a )?(human|space|oxygen|skin)|kill (yourself|urself|you)|kys|go die|mar ja+|i will (kill|find|hurt) you|(teri|tere|tumhari) (maa|ma|behen|behan)|you (are |r )?(all )?(an? )?(fat |stupid |ugly |dumb )*(idiots?|morons?|losers?|trash|garbage|pathetic|stupid|ugly|shit))\b/;
 
 const LEET: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", $: "s", "!": "i" };
 
@@ -49,7 +49,7 @@ export interface Verdict {
 export async function moderate(llm: Llm, message: string): Promise<Verdict> {
   if (hasBlockedWords(message)) return { allow: false, by: "words" };
   if (llm.available) {
-    const reply = (await llm.json({ system: PROMPT, input: { message }, timeoutMs: 3500, maxTokens: 300 })) as { allow?: unknown } | null;
+    const reply = (await llm.json({ system: PROMPT, input: { message }, timeoutMs: 4500, maxTokens: 300 })) as { allow?: unknown } | null;
     if (typeof reply?.allow === "boolean") return { allow: reply.allow, by: "ai" };
   }
   // The word check has passed. Holding every message while a provider is down would close the chat.

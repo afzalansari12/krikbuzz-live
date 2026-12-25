@@ -15,10 +15,11 @@ import { openDb, settingOr } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { Hub } from "./hub.ts";
 import { Limiter } from "./limiter.ts";
-import { LiveMatch, Scorer, type Bowled } from "./matches.ts";
+import { LiveMatch } from "./matches.ts";
 import { Predictions } from "./predictions.ts";
 import { Push } from "./push.ts";
 import { Runner } from "./runner.ts";
+import { Scorer, type Bowled } from "./scorer.ts";
 import { MATCHES } from "./teams.ts";
 
 export interface App {
@@ -148,6 +149,10 @@ export async function createApp(config: Config, opts: { llm?: Llm; webDir?: stri
     res.json({ status: "ok" });
   });
 
+  api.get("/ai", (_req, res) => {
+    res.json({ providers: llm instanceof LlmChain ? llm.status() : [] });
+  });
+
   api.post("/auth/signup", async (req, res) => {
     await limiter.take(`signup:${req.ip}`, 200, 60_000, "Too many sign-ups from here. Try again in a minute.");
     res.status(201).json(await auth.signup(body(req)));
@@ -209,6 +214,20 @@ export async function createApp(config: Config, opts: { llm?: Llm; webDir?: stri
     const message = toChat({ ...row, user_id: user.id, name: user.name, text: text.trim() });
     bus.publish({ type: "chat", matchId: match.id, message });
     res.status(201).json({ message });
+  });
+
+  // No check catches everything, so an admin can take a message down, and a fan can take back their own.
+  api.delete("/matches/:id/chat/:message", async (req, res) => {
+    const user = await fan(req);
+    const match = matchOf(req);
+    const id = Number(req.params.message);
+    if (!Number.isInteger(id)) throw new HttpError(400, "invalid_message", "That isn't a message id.");
+    const [row] = await db.query("select user_id from chat_messages where id = $1 and match_id = $2", [id, match.id]);
+    if (!row) throw new HttpError(404, "message_not_found", "That message is already gone.");
+    if (row.user_id !== user.id && user.role !== "admin") throw new HttpError(403, "not_yours", "You can only remove your own messages.");
+    await db.query("delete from chat_messages where id = $1", [id]);
+    bus.publish({ type: "chat-removed", matchId: match.id, id });
+    res.sendStatus(204);
   });
 
   api.post("/matches/:id/ask", async (req, res) => {

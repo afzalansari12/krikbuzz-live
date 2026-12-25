@@ -45,7 +45,7 @@ export class Commentator {
   add(match: LiveMatch, ball: Ball, state: MatchState): void {
     const item = { ball, facts: ballFacts(ball, state) };
     // Free quotas are small, so the model only speaks when someone is listening.
-    if (!this.llm.available || !this.watched(match.id) || this.spent()) {
+    if (!this.llm.backgroundAvailable || !this.watched(match.id) || this.spent()) {
       void this.emit(match, [template(item)]);
       return;
     }
@@ -74,7 +74,7 @@ export class Commentator {
     this.lastCall = Date.now();
     this.calls.count++;
     try {
-      const reply = await this.llm.json({ system: COMMENTARY_PROMPT, input: { balls: batch.map((b) => b.facts) }, timeoutMs: 8000 });
+      const reply = await this.llm.json({ system: COMMENTARY_PROMPT, input: { balls: batch.map((b) => b.facts) }, timeoutMs: 8000, background: true });
       const lines = Array.isArray((reply as any)?.lines) ? ((reply as any).lines as any[]) : [];
       await this.emit(match, batch.map((item) => {
         const text = lines.find((l) => l?.seq === item.ball.seq)?.text;
@@ -102,8 +102,8 @@ export class Commentator {
     const plain: InningsSummary = {
       round, innings: inn.innings, headline: `${headline}.`, highlights: facts.slice(0, 3).map((f) => `${f.fact}.`), source: "template",
     };
-    if (!this.llm.available) return plain;
-    const reply = (await this.llm.json({ system: SUMMARY_PROMPT, input: { headline, facts }, timeoutMs: 12_000 })) as any;
+    if (!this.llm.backgroundAvailable) return plain;
+    const reply = (await this.llm.json({ system: SUMMARY_PROMPT, input: { headline, facts }, timeoutMs: 12_000, background: true })) as any;
     if (typeof reply?.headline !== "string" || !Array.isArray(reply.highlights)) return plain;
     // Each sentence is checked against its own fact, so a number can't move from one player to another.
     const good = new Map<string, string>();

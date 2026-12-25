@@ -161,6 +161,10 @@ describe("chat", () => {
     expect((await t.post("/matches/demo/chat", { text: "x".repeat(281) }, b)).status).toBe(400);
     const history = (await t.get("/matches/demo/chat")).body.messages.map((m: any) => m.text);
     expect(history).toEqual(["What a match!"]);
+    const [first] = (await t.get("/matches/demo/chat")).body.messages;
+    expect((await t.call("DELETE", `/matches/demo/chat/${first.id}`, undefined, b)).status).toBe(403);
+    expect((await t.call("DELETE", `/matches/demo/chat/${first.id}`, undefined, a)).status).toBe(204);
+    await watcher.until((m) => m.some((x) => x.type === "chat-removed" && x.id === first.id));
     watcher.ws.close();
 
     const c = await t.fan();

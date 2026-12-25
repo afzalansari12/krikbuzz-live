@@ -18,6 +18,15 @@ export function Chat({ feed, snap }: { feed: Feed; snap: Snapshot }) {
   }, [snap.chat]);
   useEffect(() => setError(""), [text]);
 
+  async function remove(id: number) {
+    try {
+      await api.unsay(feed.matchId, id);
+      feed.dropChat(id);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
   async function send(e: FormEvent) {
     e.preventDefault();
     if (!user) return askToLogIn("You need an account to chat with other fans.");
@@ -46,7 +55,11 @@ export function Chat({ feed, snap }: { feed: Feed; snap: Snapshot }) {
           }}>
             {snap.chat.map((m) => (
               <li key={m.id} className={m.userId === user?.id ? "mine" : ""}>
-                <p><b>{m.name}</b> <time dateTime={new Date(m.ts).toISOString()}>{time.format(m.ts)}</time></p>
+                <p><b>{m.name}</b> <time dateTime={new Date(m.ts).toISOString()}>{time.format(m.ts)}</time>
+                  {(m.userId === user?.id || user?.role === "admin") && (
+                    <button className="remove" aria-label={`Remove message: ${m.text}`} onClick={() => remove(m.id)}>Remove</button>
+                  )}
+                </p>
                 <p>{m.text}</p>
               </li>
             ))}

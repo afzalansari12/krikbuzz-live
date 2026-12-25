@@ -230,7 +230,7 @@ match game innings inning first second 1st 2nd over overs over's ball balls run 
 batter batters batsman batting bat hit hits six sixes four fours boundary boundaries extra extras wide wides no noball noballs bye byes leg top best most highest biggest leading
 individual latest last previous recent happened just got out fallen down lost fall target need needed needs required asking chase chasing win won winner result economy economical
 economic expensive costliest strike partnership stand together crease playing teams team venue taken took made make stats figures total left remaining live today after figure
-kaun kisne sabse zyada kitna kitne run hai hain ka ki ke ne kya jeeta banaye banaya liye abhi tak mein doing going he she`.split(/\s+/));
+kaun kisne sabse zyada kitna kitne run hai hain ka ki ke ne kya jeeta banaye banaya liye abhi tak mein doing going he she bhai yaar bro ab tak batao bata do please zara`.split(/\s+/));
 
 const lev1 = (a: string, b: string): boolean => {
   if (a === b) return true;

@@ -9,6 +9,7 @@ export const ADMIN = { email: "admin@test.dev", password: "admin-pass" };
 export class FakeLlm implements Llm {
   names = ["fake"];
   available = true;
+  backgroundAvailable = true;
   requests: LlmRequest[] = [];
   reply: (req: LlmRequest) => unknown | Promise<unknown> = () => null;
   async json(req: LlmRequest) {

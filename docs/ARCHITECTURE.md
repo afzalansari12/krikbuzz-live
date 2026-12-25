@@ -3,7 +3,7 @@
 ## The path of one ball
 
 1. Each server runs `runner.ts`, but only the one holding the match's lease bowls.
-2. `Scorer.bowl()` opens a transaction and locks the match row. It rolls the ball, gives it the next `seq`, stores it, scores the over if it ended, and moves the "next open over" on. All of it is saved, or none.
+2. `Scorer.bowl()` rolls the ball and gives it the next `seq`. One SQL statement stores it, scores the over if it ended, and moves the "next open over" on. All of it is saved, or none, in a single trip to the database. The statement applies only if the match is still at the ball this server expects.
 3. After the commit, the ball goes to the fans on this server and, through Redis, to the other servers.
 4. Only then do the slower things start: commentary, wicket alerts, the leaderboard and the innings summary. None of them can hold up a ball.
 
@@ -63,7 +63,7 @@ The first page load is a smaller worry, since the files can sit on a CDN.
 | The bowling server crashes | Another takes over when the lease runs out. In a test with a hard kill, the gap between two balls was 5 seconds, once. A normal shutdown hands over at once |
 | Redis goes down | Every server also looks in the database twice a second, so balls still reach all fans, a little later. Chat and commentary stay on the server they came from. Rate limits count per server |
 | The database goes down | No balls are bowled, and the server keeps trying. Fans stay connected |
-| The AI is slow, down or out of quota | Templates, rules and the word list take over |
+| The AI is slow, down or out of quota | Templates, rules and the word list take over. Commentary backs off on its own, so it can't use up the turns of "Ask the match" and chat |
 
 ## Choices worth knowing
 

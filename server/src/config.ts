@@ -40,7 +40,7 @@ export function loadConfig(): Config {
     admin: env.ADMIN_EMAIL && env.ADMIN_PASSWORD ? { email: env.ADMIN_EMAIL.trim().toLowerCase(), password: env.ADMIN_PASSWORD } : null,
     ballIntervalMs,
     retainRounds: num("RETAIN_ROUNDS", 12, 1),
-    commentaryIntervalMs: num("COMMENTARY_INTERVAL_MS", 8000),
+    commentaryIntervalMs: num("COMMENTARY_INTERVAL_MS", 12_000),
     commentaryCallsPerDay: num("COMMENTARY_CALLS_PER_DAY", 1200),
     trustProxy: num("TRUST_PROXY", 1),
   };
