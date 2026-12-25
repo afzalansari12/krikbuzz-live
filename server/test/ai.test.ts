@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { applyBall, buildBall, currentInnings, newMatch, upcomingBall } from "../../shared/scoring.ts";
 import type { Outcome } from "../../shared/types.ts";
 import { ask, planByRules, readPlans } from "../src/ai/ask.ts";
-import { template } from "../src/ai/commentary.ts";
+import { Commentator, template } from "../src/ai/commentary.ts";
 import { ballFacts, commentaryFits, isGrounded, numbersIn } from "../src/ai/facts.ts";
 import { hasBlockedWords } from "../src/ai/moderation.ts";
 import { chooseBowler, rollOutcome } from "../src/simulator.ts";
+import type { LiveMatch } from "../src/matches.ts";
 import { MATCHES } from "../src/teams.ts";
 import { FakeLlm } from "./helpers.ts";
 
@@ -112,4 +113,21 @@ describe("chat word check", () => {
     expect(hasBlockedWords(m)).toBe(true));
   it.each(["What a chakka!", "Smash them, kill it!", "145/3 after 17 overs", "class act from Rathore", "Assam fans here", "terrible bowling", "I s a y this is good", "chalo India", "that was a shot"])(
     "allows %s", (m) => expect(hasBlockedWords(m)).toBe(false));
+});
+
+describe("commentary quota", () => {
+  it("stops at the day's limit and carries on with templates", async () => {
+    const state = play({ runsBat: 1 });
+    const ball = currentInnings(state).overs[0]!.balls[0]!;
+    const llm = new FakeLlm();
+    const lines: string[] = [];
+    let calls = 1; // One was already used before a restart.
+    const c = new Commentator(llm, { intervalMs: 0, callsPerDay: 2 }, async () => ++calls, () => true, async (_m, l) => void lines.push(...l.map((x) => x.source)));
+    for (let i = 1; i <= 3; i++) {
+      c.add({ id: "demo", setup } as LiveMatch, ball, state);
+      await expect.poll(() => lines.length).toBe(i);
+    }
+    expect(llm.requests).toHaveLength(1);
+    c.close();
+  });
 });

@@ -41,7 +41,7 @@ export function loadConfig(): Config {
     ballIntervalMs,
     retainRounds: num("RETAIN_ROUNDS", 12, 1),
     commentaryIntervalMs: num("COMMENTARY_INTERVAL_MS", 12_000),
-    commentaryCallsPerDay: num("COMMENTARY_CALLS_PER_DAY", 1200),
+    commentaryCallsPerDay: num("COMMENTARY_CALLS_PER_DAY", 350),
     trustProxy: num("TRUST_PROXY", 1),
   };
 }

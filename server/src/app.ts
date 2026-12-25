@@ -78,6 +78,14 @@ export async function createApp(config: Config, opts: { llm?: Llm; webDir?: stri
   const commentator = new Commentator(
     llm,
     { intervalMs: config.commentaryIntervalMs, callsPerDay: config.commentaryCallsPerDay },
+    async (day) => {
+      const [row] = await db.query<{ value: string }>(
+        `insert into settings (key, value) values ('commentary_calls:' || $1::text, '1')
+         on conflict (key) do update set value = (settings.value::int + 1)::text returning value`,
+        [day],
+      );
+      return Number(row!.value);
+    },
     (id) => hub.viewers(id) > 0,
     async (match, lines) => {
       for (const line of lines) {

@@ -33,11 +33,14 @@ export class Commentator {
   private busy = false;
   private lastCall = 0;
   private timer: NodeJS.Timeout | null = null;
-  private calls = { day: "", count: 0 };
+  /** The Pacific day, which is when Gemini's free quota resets, on which the calls ran out. */
+  private spentOn = "";
 
   constructor(
     private readonly llm: Llm,
     private readonly opts: { intervalMs: number; callsPerDay: number },
+    /** Counts one call for a day and returns the day's total. Kept in the database, so a restart doesn't start it again. */
+    private readonly countCall: (day: string) => Promise<number>,
     private readonly watched: (matchId: string) => boolean,
     private readonly publish: (match: LiveMatch, lines: Commentary[]) => Promise<void>,
   ) {}
@@ -72,9 +75,9 @@ export class Commentator {
     if (list.length) this.pending.set(match, list);
     this.busy = true;
     this.lastCall = Date.now();
-    this.calls.count++;
     try {
-      const reply = await this.llm.json({ system: COMMENTARY_PROMPT, input: { balls: batch.map((b) => b.facts) }, timeoutMs: 8000, background: true });
+      const allowed = await this.mayCall();
+      const reply = allowed && await this.llm.json({ system: COMMENTARY_PROMPT, input: { balls: batch.map((b) => b.facts) }, timeoutMs: 8000, background: true });
       const lines = Array.isArray((reply as any)?.lines) ? ((reply as any).lines as any[]) : [];
       await this.emit(match, batch.map((item) => {
         const text = lines.find((l) => l?.seq === item.ball.seq)?.text;
@@ -88,9 +91,14 @@ export class Commentator {
   }
 
   private spent(): boolean {
-    const day = new Date().toISOString().slice(0, 10);
-    if (this.calls.day !== day) this.calls = { day, count: 0 };
-    return this.calls.count >= this.opts.callsPerDay;
+    return this.spentOn === today();
+  }
+
+  private async mayCall(): Promise<boolean> {
+    const day = today();
+    const count = await this.countCall(day).catch(() => 0);
+    if (count >= this.opts.callsPerDay) this.spentOn = day;
+    return count <= this.opts.callsPerDay;
   }
 
   private async emit(match: LiveMatch, lines: Commentary[]): Promise<void> {
@@ -119,6 +127,8 @@ export class Commentator {
     if (this.timer) clearTimeout(this.timer);
   }
 }
+
+const today = (): string => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
 
 const pickBy = (seq: number, options: string[]): string => options[seq % options.length]!;
 

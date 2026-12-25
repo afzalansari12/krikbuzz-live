@@ -46,7 +46,7 @@ Limits of the free plans, as published in December 2026:
 
 - Render's free service sleeps after 15 minutes without traffic and takes about a minute to wake. The match stops while it sleeps and carries on from the last ball. Open the link before a review, or use a paid instance for a match that is truly always live.
 - Neon's free plan has 100 compute hours a month, about 400 hours of this app. It suits a service that sleeps, not one kept awake all month.
-- Free AI quotas are small. The app batches commentary, asks for it only while someone is watching, and stops at `COMMENTARY_CALLS_PER_DAY`. After that it uses templates.
+- Free AI quotas are small. Gemini 3.5 Flash-Lite was reported at 500 requests a day in November 2026. The app batches commentary, asks for it only while someone is watching, and stops at `COMMENTARY_CALLS_PER_DAY`. After that it uses templates. With a paid key, set `COMMENTARY_CALLS_PER_DAY` to 8000 to cover a full day.
 
 **Keep the database close.** Every ball is stored before it is sent, which takes one trip to the database. Pick the same region for both: Singapore in Neon matches `render.yaml`.
 
