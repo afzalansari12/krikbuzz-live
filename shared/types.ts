@@ -4,6 +4,11 @@ export const BUCKETS: readonly Bucket[] = ["0-5", "6-10", "11+"];
 export type ExtraType = "wide" | "noball" | "bye" | "legbye";
 export type WicketKind = "bowled" | "caught" | "lbw" | "stumped" | "runout";
 
+export const DELIVERIES = ["yorker", "full", "good length", "back of a length", "short", "slower ball"] as const;
+export type Delivery = (typeof DELIVERIES)[number];
+export const ZONES = ["third man", "point", "cover", "long-off", "long-on", "midwicket", "square leg", "fine leg"] as const;
+export type Zone = (typeof ZONES)[number];
+
 export interface Wicket {
   kind: WicketKind;
   playerOut: string;
@@ -18,6 +23,10 @@ export interface Outcome {
   extras: number;
   extraType: ExtraType | null;
   wicket: Wicket | null;
+  /** How it was bowled, such as "yorker". Null when that wasn't recorded. */
+  delivery: Delivery | null;
+  /** Where it was hit, such as "midwicket". Null when the bat didn't send it anywhere. */
+  zone: Zone | null;
 }
 
 export interface Score {

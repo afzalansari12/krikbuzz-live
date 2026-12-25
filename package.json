@@ -34,5 +34,13 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n api,web \"tsx watch server/src/index.ts\" \"vite\"",
+    "build": "vite build && esbuild server/src/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server.js",
+    "start": "node dist/server.js",
+    "test": "vitest run",
+    "typecheck": "tsc",
+    "loadtest": "tsx scripts/loadtest.ts"
   }
 }

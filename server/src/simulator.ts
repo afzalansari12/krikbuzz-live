@@ -1,5 +1,5 @@
 import { currentInnings, upcomingBall, type InningsState, type MatchState } from "../../shared/scoring.ts";
-import type { Outcome } from "../../shared/types.ts";
+import { DELIVERIES, ZONES, type Outcome } from "../../shared/types.ts";
 
 export type Rng = () => number;
 
@@ -48,6 +48,13 @@ function aggression(state: MatchState, inn: InningsState): number {
 
 /** Rolls one delivery. The state decides whether it's a free hit and who is on strike. */
 export function rollOutcome(state: MatchState, bowler: string, rng: Rng): Outcome {
+  const result = rollResult(state, bowler, rng);
+  const hit = result.runsBat > 0 || result.wicket?.kind === "caught";
+  // Commentary may only say what is in the ball data, so the data carries some colour.
+  return { ...result, delivery: pick(rng, DELIVERIES), zone: hit ? pick(rng, ZONES) : null };
+}
+
+function rollResult(state: MatchState, bowler: string, rng: Rng): Omit<Outcome, "delivery" | "zone"> {
   const cur = currentInnings(state);
   const fresh = cur.complete;
   const inn = cur;

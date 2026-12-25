@@ -8,8 +8,8 @@ import { chooseBowler, rollOutcome } from "../src/simulator.ts";
 import { MATCHES } from "../src/teams.ts";
 
 const setup = MATCHES[0]!;
-const bat = (runsBat: number): Outcome => ({ runsBat, extras: 0, extraType: null, wicket: null });
-const extra = (extraType: Outcome["extraType"], extras: number, runsBat = 0): Outcome => ({ runsBat, extras, extraType, wicket: null });
+const bat = (runsBat: number): Outcome => ({ runsBat, extras: 0, extraType: null, wicket: null, delivery: null, zone: null });
+const extra = (extraType: Outcome["extraType"], extras: number, runsBat = 0): Outcome => ({ runsBat, extras, extraType, wicket: null, delivery: null, zone: null });
 
 function bowl(state: MatchState, outcome: Outcome, seq = 1, bowler?: string): Ball {
   const b = buildBall(state, bowler ?? chooseBowler(state, () => 0), outcome, { seq, round: 1, ts: 0 });
