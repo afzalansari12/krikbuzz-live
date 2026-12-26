@@ -40,6 +40,8 @@ interface Saved {
 
 const PING_MS = 15_000;
 const SILENT_MS = 8_000;
+/** A tab left in the background lets go of its socket after this long, and catches up when it is opened again. */
+const REST_MS = 60_000;
 
 /**
  * Follows one match. It loads the round so far, then listens on the socket,
@@ -58,13 +60,13 @@ export class Feed {
   private lastSeq = 0;
   private tries = 0;
   private heardAt = 0;
-  private timers = { retry: 0, ping: 0, frame: 0, save: 0 };
+  private timers = { retry: 0, ping: 0, frame: 0, save: 0, rest: 0 };
   private closed = false;
 
   constructor(readonly matchId: string) {
     window.addEventListener("online", this.retryNow);
     window.addEventListener("offline", this.wentOffline);
-    document.addEventListener("visibilitychange", this.retryNow);
+    document.addEventListener("visibilitychange", this.onVisibility);
     this.restore();
     void this.load();
   }
@@ -178,6 +180,21 @@ export class Feed {
     this.tries = 0;
     clearTimeout(this.timers.retry);
     this.again();
+  };
+
+  private onVisibility = (): void => {
+    clearTimeout(this.timers.rest);
+    if (document.hidden) this.timers.rest = window.setTimeout(this.rest, REST_MS);
+    else this.retryNow();
+  };
+
+  /** Wicket alerts come by push, so they still arrive while the socket is closed. */
+  private rest = (): void => {
+    const ws = this.ws;
+    this.ws = null;
+    ws?.close();
+    clearTimeout(this.timers.retry);
+    this.set({ link: navigator.onLine ? "reconnecting" : "offline" });
   };
 
   private wentOffline = (): void => this.drop();
@@ -311,8 +328,9 @@ export class Feed {
     this.closed = true;
     window.removeEventListener("online", this.retryNow);
     window.removeEventListener("offline", this.wentOffline);
-    document.removeEventListener("visibilitychange", this.retryNow);
+    document.removeEventListener("visibilitychange", this.onVisibility);
     clearTimeout(this.timers.retry);
+    clearTimeout(this.timers.rest);
     clearTimeout(this.timers.save);
     clearInterval(this.timers.ping);
     this.ws?.close();
