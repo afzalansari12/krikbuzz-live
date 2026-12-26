@@ -57,11 +57,13 @@ flowchart LR
 
 | Check | Result |
 | --- | --- |
-| 50 fans on the live link, 10 of them dropping out and rejoining | Every ball reached every fan, in order. The slowest took 0.34 s |
+| 50 fans on the live link, 10 of them dropping out and rejoining | Every ball reached every fan, in order. Usually about 0.3 s, and 0.44 s at the slowest |
 | 5,000 fans on one server, 1,000 of them dropping out (4-core machine shared with the test) | Every ball within 0.08 s |
 | 50 fans across two servers with Redis | Every ball reached every fan |
 | The bowling server killed mid-match | The other took over after a 5 second gap, with no ball lost |
-| Contract, scoring, prediction and AI guardrail tests | All 111 pass |
+| Contract, scoring, prediction and AI guardrail tests | All 112 pass |
+
+The live app's AI was also tried by hand: it answered a Hinglish question, refused predictions, an outside player and an order to make up a score, and blocked insults and a scam in chat.
 
 Not tested yet: a wicket alert arriving on a real phone, speaking a question, and the Docker Compose setup. The two-server test ran the same servers without Docker.
 

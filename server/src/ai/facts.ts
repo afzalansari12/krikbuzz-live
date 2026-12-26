@@ -98,6 +98,8 @@ const FALLEN = /\b(wicket|dismissed|bowled (?:him|them)|clean bowled|caught|lbw|
 export function commentaryFits(text: string, b: Ball, { seq: _seq, ...facts }: BallFacts, setup: MatchSetup): boolean {
   if (text.length < 8 || text.length > 200 || !isGrounded(text, facts, setup)) return false;
   if (INVENTED.test(text)) return false;
+  // Field names such as "teamScore" are for the model, not for fans.
+  if (/[a-z][A-Z]/.test(text)) return false;
   if (!b.wicket && FALLEN.test(text)) return false;
   if (b.wicket && !/wicket|out|gone|bowled|caught|lbw|stumped|depart|strike|dismiss/i.test(text)) return false;
   const boundary = b.runsBat === 4 || ((b.extraType === "bye" || b.extraType === "legbye") && b.extras === 4);

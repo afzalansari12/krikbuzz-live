@@ -37,6 +37,7 @@ describe("commentary checks", () => {
     ["the wrong place", "Four, whipped through midwicket by Rathore."],
     ["the wrong delivery", "A slower ball, and Rathore finds the boundary."],
     ["a wicket that never fell", "Four, and then Rathore is caught!"],
+    ["a field name", "Four from Rathore, taking teamScore to 4/0!"],
     ["a crowd", "Four! The crowd is on its feet."],
   ])("rejects %s", (_name, text) => expect(fits(text)).toBe(false));
 

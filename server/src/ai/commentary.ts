@@ -9,7 +9,7 @@ const MAX_BATCH = 8;
 const COMMENTARY_PROMPT = `You are a lively cricket commentator. The user message is JSON: "balls", a list of deliveries.
 Write one line for each ball, at most 22 words, in plain spoken English with energy that fits the moment.
 Use only what that ball's own data says. Never add a number, a player, a shot, a fielding position, a speed, the crowd or the weather if it is not in the data.
-"delivery" is how it was bowled and "zone" is where it was hit. "teamScore" and "batterScore" are after the ball. Mention scores rarely.
+"delivery" is how it was bowled and "zone" is where it was hit. "teamScore" and "batterScore" are after the ball. Mention scores rarely, and never write these field names.
 Never use "he" or "she" for a player. Vary your openings.
 Reply with JSON only: {"lines":[{"seq":<seq>,"text":"<line>"}]}`;
 
