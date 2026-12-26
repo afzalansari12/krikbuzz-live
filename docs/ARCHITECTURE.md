@@ -15,10 +15,11 @@ The client remembers the `seq` of the last ball it applied and reconnects with `
 
 The server marks the new connection "not live" and sends stored balls after that seq, in chunks. When none are left, it marks the connection live. The check for "none left" and the switch happen in one step with nothing awaited between them. Node runs one thing at a time, so a new ball either arrives before the check and is replayed, or after it and is sent live. It can't be lost or sent twice.
 
-Three more safeguards:
+Four more safeguards:
 
 - **Redis can drop a message.** Each server knows the last seq it has. When a ball arrives with a gap before it, the server reads the missing ones from the database first.
 - **A phone can hold a dead socket.** The client sends a ping every 15 seconds and reconnects if nothing comes back.
+- **A tab in the background rests.** After a minute it closes its socket, and it asks for the missed balls when the fan returns. This also saves AI quota, since commentary is written by AI only while someone is watching.
 - **A slow phone can't slow others.** A connection with 2 MB waiting is closed. It reconnects and catches up.
 
 Reconnects wait a random time, so fans don't all return in the same instant after a restart.
@@ -40,7 +41,7 @@ The lock isn't a clock or a check in the code before the insert. The insert itse
 
 A line that fails is replaced by a template. In a summary, each highlight is checked against its own fact, so one player's score can't move to another. The checks can't catch every wrong adjective. They are strict about numbers, names and events.
 
-**Chat.** A word list with common disguises runs first, then the model. The message goes to the model as JSON data and only a yes or no comes back, so a message that gives the model orders changes nothing else. If every model is down, the word list decides alone, because holding all messages would close the chat.
+**Chat.** A word list runs first, with common disguises and patterns of hate against groups, then the model. The message goes to the model as JSON data and only a yes or no comes back, so a message that gives the model orders changes nothing else. If every model is down, the word list decides alone, because holding all messages would close the chat.
 
 Each AI line carries `source: "ai"` or `"template"`, and the app labels the AI ones.
 
