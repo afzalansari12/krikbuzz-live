@@ -12,22 +12,30 @@ It runs on a free server that sleeps when nobody has used it for 15 minutes. If 
 
 ![Desktop screen in dark mode with the score, commentary, predictions and leaderboard side by side](docs/images/desktop.png)
 
-## What was asked for, and where it is
+## Test logins
 
-| | Requirement | How it is met | Code |
-| --- | --- | --- | --- |
-| M1 | Auth and roles | Passwords hashed with scrypt, 7-day tokens. The role is read from the database on every request, so only a real admin can use `simulate` | `server/src/auth.ts` |
-| M2 | Live feed | Every ball is stored with a `seq` that only goes up. The score is always worked out from the stored balls | `shared/scoring.ts`, `server/src/scorer.ts` |
-| M3 | Realtime and replay | `WS /ws?matchId=&since=` sends missed balls in order, then live ones, with no gap and no repeats | `server/src/hub.ts` |
-| M4 | Predictions | Locked by the over's first ball inside the database, one per fan per over, 10 or 3 points, live leaderboard | `server/src/predictions.ts` |
-| M5 | Fan chat | Realtime, 5 messages per 10 seconds, abuse blocked with 422 by a word list and then AI | `server/src/ai/moderation.ts` |
-| M6 | AI | A line for every ball, written after the ball has gone out. "Ask the match" answers only from stored data and refuses the rest | `server/src/ai/` |
-| M7 | Product quality | Mobile first, dark mode, loading, empty and error states, keyboard and screen-reader support | `web/src/` |
-| G1 | Two instances | Redis pub/sub between servers. If the one bowling dies, another takes over | `server/src/bus.ts`, `docker-compose.yml` |
-| G2 | Innings summary | A headline and 3 highlights when an innings ends | `server/src/ai/commentary.ts` |
-| Bonus | Wicket alerts | Web push, even with the app closed | `server/src/push.ts` |
-| Bonus | Offline scorecard | Installable PWA that opens the last scorecard without a network | `web/public/sw.js` |
-| Bonus | Voice | Ask a question by speaking, in browsers with speech recognition | `web/src/Ask.tsx` |
+| Role | Email | Password |
+| --- | --- | --- |
+| Fan | `fan@krikbuzz.example` | `howzat-2026` |
+
+You can also sign up with any email, and nothing is sent to it. To try the admin controls on your own machine, start the app with `ADMIN_EMAIL` and `ADMIN_PASSWORD` as shown under [Run it](#run-it), log in, and pick a match other than the demo to start and pause it.
+
+## Feature status
+
+| | Feature | Status | How it works | Code |
+| --- | --- | --- | --- | --- |
+| M1 | Auth and roles | Done | Passwords hashed with scrypt, 7-day tokens. The role is read from the database on every request, so only a real admin can use `simulate` | `server/src/auth.ts` |
+| M2 | Live feed | Done | Every ball is stored with a `seq` that only goes up. The score is always worked out from the stored balls | `shared/scoring.ts`, `server/src/scorer.ts` |
+| M3 | Realtime and replay | Done | `WS /ws?matchId=&since=` sends missed balls in order, then live ones, with no gap and no repeats | `server/src/hub.ts` |
+| M4 | Predictions | Done | Locked by the over's first ball inside the database, one per fan per over, 10 or 3 points, live leaderboard | `server/src/predictions.ts` |
+| M5 | Fan chat | Done | Realtime, 5 messages per 10 seconds, abuse blocked with 422 by a word list and then AI | `server/src/ai/moderation.ts` |
+| M6 | AI | Done, within a free quota | A line for every ball, written after the ball has gone out. "Ask the match" answers only from stored data and refuses the rest. When the day's free AI quota is used up, templates and rules take over | `server/src/ai/` |
+| M7 | Product quality | Done | Mobile first, dark mode, loading, empty and error states, keyboard and screen-reader support | `web/src/` |
+| G1 | Two instances | Done, not in use on the live link | Redis pub/sub between servers. If the one bowling dies, another takes over. The free live link runs one server | `server/src/bus.ts`, `docker-compose.yml` |
+| G2 | Innings summary | Done | A headline and 3 highlights when an innings ends | `server/src/ai/commentary.ts` |
+| Bonus | Offline scorecard | Done | Installable PWA that opens the last scorecard without a network | `web/public/sw.js` |
+| Bonus | Wicket alerts | Built, delivery to a phone not confirmed | Web push, even with the app closed. On an iPhone the app must first be added to the Home Screen | `server/src/push.ts` |
+| Bonus | Voice | Built, not confirmed on a phone | Ask a question by speaking, in browsers with speech recognition | `web/src/Ask.tsx` |
 
 ## How it works
 
@@ -51,7 +59,7 @@ flowchart LR
 - **The AI can't invent a stat in an answer**, because it never writes one. It only picks which lookup to run, and the server writes the sentence from stored balls. Commentary is checked against the ball's facts, and a line with any other number or name is replaced by a template.
 - **At 100,000 fans** the sending loop of a single server breaks first. The answer is more servers with Redis between them, which is already supported.
 
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the full explanation.
+[ARCHITECTURE.md](ARCHITECTURE.md) has the full explanation, the data model and the trade-offs.
 
 ## Test results
 
@@ -65,13 +73,14 @@ flowchart LR
 
 The live app's AI was also tried by hand: it answered a Hinglish question, refused predictions, an outside player and an order to make up a score, and blocked insults and a scam in chat.
 
-Not tested yet: a wicket alert arriving on a real phone, speaking a question, and the Docker Compose setup. The two-server test ran the same servers without Docker.
+Not confirmed yet: a wicket alert arriving on a real phone, speaking a question on one, and the Docker Compose setup. The two-server test ran the same servers without Docker.
 
 ## Run it
 
 You need Node 22 or later. Nothing else has to be installed.
 
 ```sh
+git clone https://github.com/afzalansari12/krikbuzz-live.git && cd krikbuzz-live
 npm install
 npm run dev        # http://localhost:5173, with reload
 ```
@@ -151,5 +160,22 @@ shared/   Types and scoring rules, used by both server and client
 server/   API, WebSocket hub, simulator, AI
 web/      React client and service worker
 scripts/  Load test
-docs/     How it works and where it breaks
+docs/     Screenshots
 ```
+
+## AI usage log
+
+AI is used in two places: inside the product, and to build it.
+
+**Inside the product.** Gemini 3.5 Flash-Lite writes commentary and innings summaries, chooses which lookup answers a question, and moderates chat. Groq or OpenRouter can take over if a key is set. [ARCHITECTURE.md](ARCHITECTURE.md#how-the-ai-is-kept-from-inventing-numbers) explains the limits placed on it.
+
+**To build it.** The code, tests and documents were written by Claude (Claude Opus 5.6, in Claude Code) from the problem statement. The commits carry its name. The author gave the brief, chose to stay on free plans, set up the hosting and the keys, tried the app on an iPhone and approved releases.
+
+| Stage | What the AI did | What was found and changed |
+| --- | --- | --- |
+| Scoring and simulator | Wrote the scoring rules, the ball simulator and their tests | |
+| API and live feed | Wrote auth, the WebSocket hub, predictions, chat and contract tests | A Redis outage held up balls on the second server, so each server now also reads the database |
+| Web client | Wrote the React app and the offline copy, and checked it in a browser | Commentary was missing after a reconnect, and is now fetched again |
+| First live test | Ran 50 clients against the live link | Balls took about 0.95 s because of repeated database trips. One SQL statement brought it to about 0.33 s |
+| AI features on a free key | Tested questions, chat and commentary on the live app | Commentary used up the quota, so it now has a daily limit. A hateful message got through when the quota was gone, so the word list was extended. A line contained the word "teamScore", so field names are now rejected |
+| iPhone check | Fixed what the author reported | The wide mark could not be read on the scoreboard |

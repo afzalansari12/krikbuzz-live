@@ -1,5 +1,111 @@
 # How Krikbuzz Live works
 
+## Diagram
+
+```mermaid
+flowchart TB
+  subgraph Phone[Fan's phone]
+    UI[React app] --- SW[Service worker: offline copy and wicket alerts]
+  end
+  subgraph Server[Node server, one or more]
+    API[HTTP API: auth, predictions, chat, ask]
+    Hub[WebSocket hub]
+    Runner[Runner and scorer: bowls the match while it holds the lease]
+    AIw[Commentary and summaries]
+  end
+  UI -->|HTTPS| API
+  UI <-->|WebSocket, since=seq| Hub
+  Runner -->|1. store the ball| PG[(Postgres)]
+  Runner -->|2. publish| Bus{{Redis, or in memory for one server}}
+  Bus -->|3. every ball| Hub
+  Runner -.->|4. afterwards| AIw
+  AIw -.->|a line for the ball| Bus
+  API --> PG
+  Hub -->|missed balls| PG
+  AIw <--> LLM[Gemini, Groq or OpenRouter]
+  API <-->|moderate chat, choose a lookup| LLM
+  Runner -.->|wicket| Push[Web push service] -.-> SW
+```
+
+## Data model
+
+```mermaid
+erDiagram
+  users ||--o{ predictions : makes
+  users ||--o{ chat_messages : writes
+  users ||--o{ push_subscriptions : "turns on"
+  matches ||--o{ balls : has
+  matches ||--o{ predictions : on
+  matches ||--o{ chat_messages : in
+  matches ||--o{ innings_summaries : has
+  matches ||--o{ push_subscriptions : for
+  balls ||--o| commentary : "is described by"
+  users {
+    text id PK
+    text email UK
+    text password_hash
+    text role "fan or admin"
+  }
+  matches {
+    text id PK
+    text status
+    int round
+    int last_seq
+    int next_over "the over open for predictions"
+    text sim_owner "the server that bowls"
+  }
+  balls {
+    text match_id PK
+    int seq PK
+    int round
+    int innings
+    int over_no
+    boolean legal
+    jsonb body "the ball as it is sent"
+  }
+  commentary {
+    text match_id PK
+    int ball_seq PK
+    text text
+    text source "ai or template"
+  }
+  predictions {
+    bigint id PK
+    text user_id FK
+    int round
+    int innings
+    int over_no
+    text bucket
+    text status
+    int points
+  }
+  chat_messages {
+    bigint id PK
+    text user_id FK
+    text text
+  }
+  innings_summaries {
+    text match_id PK
+    int round PK
+    int innings PK
+    text headline
+    jsonb highlights
+  }
+  push_subscriptions {
+    text endpoint PK
+    text match_id PK
+    int round
+  }
+```
+
+The full schema is in `server/src/db.ts`. Three keys carry the main promises:
+
+- `balls (match_id, seq)` is the primary key, so a ball can't be stored twice and replay is a simple range read.
+- `predictions (match_id, user_id, round, innings, over_no)` is unique, so a fan gets one prediction per over.
+- `matches.next_over` moves in the same statement that stores an over's first ball, so the lock and the ball can't disagree.
+
+There is also a small `settings` table for generated keys and the daily AI count.
+
 ## The path of one ball
 
 1. Each server runs `runner.ts`, but only the one holding the match's lease bowls.
@@ -66,8 +172,19 @@ The first page load is a smaller worry, since the files can sit on a CDN.
 | The database goes down | No balls are bowled, and the server keeps trying. Fans stay connected |
 | The AI is slow, down or out of quota | Templates, rules and the word list take over. Commentary backs off on its own, so it can't use up the turns of "Ask the match" and chat |
 
-## Choices worth knowing
+## Trade-offs
 
-- **Login tokens** last 7 days and hold only the user id. The role is read from the database on each request, so taking away admin rights works at once. Passwords are hashed with scrypt.
-- **Wicket alerts** last for the game being watched. The demo never ends, and a phone shouldn't buzz all night.
-- **The simulator** keeps to the laws that affect the numbers: extras, strike changes, free hits, four overs a bowler, all out, and stopping when the target is reached. It simplifies run-outs: only the striker is run out, coming back for a second.
+| Choice | What it gives | What it costs |
+| --- | --- | --- |
+| Store a ball before sending it | A fan can never see a ball that replay doesn't have | Every ball waits for one trip to the database, about 0.2 s on the free live link |
+| Work the score out from the balls each time | One set of rules, so server, phone and answers can't disagree | A server replays the round when it starts, and a phone when it opens |
+| The AI picks a lookup and never writes the answer | No invented numbers | Only questions that a lookup covers get an answer |
+| Commentary after the ball, in batches | The feed never waits, and a free key lasts longer | A line can appear several seconds after its ball |
+| When the AI is unavailable, chat goes on with the word list | Chat stays open | Abuse that needs judgement can get through |
+| One bowling server, chosen by a lease in the database | No extra service to run | A crash causes a gap of about 5 seconds |
+| Keep only the last 12 finished rounds of balls | An endless match can't fill the disk | Older scorecards are gone. Points are kept |
+| 7-day tokens that hold only the user id | Admin rights can be taken away at once, since the role is read each time | One small query per request, and no way to log out other devices |
+| Wicket alerts last for one game | A phone doesn't buzz all night, since the demo never ends | Fans turn them on again for the next game |
+| A simple simulator | Extras, strike changes, free hits and bowling limits are right | Run-outs are simplified: only the striker is run out, coming back for a second |
+
+Passwords are hashed with scrypt.
