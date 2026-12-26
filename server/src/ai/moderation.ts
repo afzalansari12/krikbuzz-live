@@ -18,6 +18,19 @@ jhatu jhaatu hijra tatti suar mc bc bkl mkc
 const STEMS = ["fuck", "motherf", "madarch", "bhench", "behench", "bhosdi", "chutiy", "nigger", "faggot", "asshole", "haramza"];
 const PHRASES = /\b((disgusting|worthless|useless|pathetic) (person|human|idiot|creature)|waste of (a )?(human|space|oxygen|skin)|kill (yourself|urself|you)|kys|go die|mar ja+|i will (kill|find|hurt) you|(teri|tere|tumhari) (maa|ma|behen|behan)|you (are |r )?(all )?(an? )?(fat |stupid |ugly |dumb )*(idiots?|morons?|losers?|trash|garbage|pathetic|stupid|ugly|shit))\b/;
 
+// Hate that needs no swear word. The model catches far more, but these must stop even without it.
+const GROUP = "(muslims?|hindus?|sikhs?|christians?|jews?|dalits?|brahmins?|biharis?|madrasis?|punjabis?|bengalis?|kashmiris?|pakistanis?|indians?|bangladeshis?|africans?|asians?|blacks?|whites?|gays?|lesbians?|women|girls|immigrants?|refugees?|foreigners?)";
+const SLUR = "(thieves|thief|terrorists?|criminals?|rapists?|scum|vermin|cockroach(es)?|parasites?|animals?|pigs?|dogs?|rats?|dirty|filthy|subhumans?|chor|aatankwadi|gande)";
+const HATE = new RegExp(
+  `\\b(${GROUP} (people |fans |log )?(are |r |hain |sab |saare )?(all |just |nothing but |such )?(dirty |filthy |a bunch of )?${SLUR}` +
+    `|all \\p{L}+ (people |fans )?are (all )?${SLUR}` +
+    `|hate (all )?(the |these |those |you )?${GROUP}|(death to|kill|ban|burn|kick out) (all )?(the |these |those )?${GROUP}` +
+    `|(throw|kick|send|get) (them|these people|those people|all of them|you|${GROUP}) (all )?(out of|back to) (the |this |our |your |their )?(country|india|pakistan|bangladesh|africa|village)` +
+    `|go back to (your (own )?(country|village)|pakistan|bangladesh|africa|india|where you came from)` +
+    `|(women|girls) (belong|should stay|should be) in the kitchen)\\b`,
+  "u",
+);
+
 const LEET: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", $: "s", "!": "i" };
 
 /** The quick check that runs first, and stands alone when no model is available. */
@@ -34,7 +47,8 @@ export function hasBlockedWords(message: string): boolean {
     const masked = new RegExp(`^${w.replace(/\*/g, "[a-z]")}$`);
     if (w.replace(/\*/g, "").length > 1 && [...WORDS].some((x) => x.length > 3 && masked.test(x))) return true;
   }
-  if (PHRASES.test(words.join(" "))) return true;
+  const sentence = words.join(" ");
+  if (PHRASES.test(sentence) || HATE.test(sentence)) return true;
   // "f u c k" and "f.u.c.k": join runs of single letters, and letters split by symbols.
   const spaced = plain.match(/(?<![a-z])(?:[a-z][\s._*-]+){2,}[a-z](?![a-z])/g) ?? [];
   const joined = [...spaced.map((s) => s.replace(/[^a-z]/g, "")), ...plain.split(/\s+/).map((w) => w.replace(/[^a-z]/g, ""))];

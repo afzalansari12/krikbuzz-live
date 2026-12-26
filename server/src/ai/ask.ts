@@ -14,15 +14,21 @@ import type { Llm } from "./llm.ts";
 export const LOOKUPS = {
   score: "Current score, overs and run rate of an innings or team",
   run_rate: "Current run rate",
-  chase: "Target, runs still needed, balls left, required run rate",
+  summary: "Short summary of the match so far",
+  chase: "Target, runs still needed, balls left, required run rate, how the chase stands now",
+  progress: "Overs and balls bowled so far, and how many are left in the innings",
+  batting_team: "Which team is batting now and which batted first",
   result: "Who won, only if the match is over",
   top_scorer: "Batter with the most runs",
+  milestones: "Batters who have made a fifty or a century",
   batter: "Runs, balls, boundaries, strike rate or dismissal of one named player as a batter",
   best_bowler: "Bowler with the most wickets",
   bowler: "Wickets, runs, overs or economy of one named player as a bowler",
   most_sixes: "Batter with the most sixes",
   most_fours: "Batter with the most fours",
   boundaries: "How many fours and sixes a team has hit",
+  last_boundary: "Who hit the latest six and the latest four",
+  dots: "How many dot balls",
   extras: "Wides, no-balls, byes and leg-byes",
   over: "What happened in one numbered over",
   biggest_over: "Over that gave the most runs",
@@ -31,9 +37,11 @@ export const LOOKUPS = {
   last_wicket: "The latest wicket",
   wickets: "All wickets that have fallen, with the score at each",
   partnership: "Runs and balls of the current partnership",
-  at_crease: "Who is batting and bowling now",
+  best_partnership: "Highest partnership of an innings or the match",
+  at_crease: "Which players are batting and bowling now",
   best_strike_rate: "Highest strike rate among batters who faced at least 10 balls",
   economy: "Most economical bowler among those with at least 2 overs",
+  expensive_bowler: "Bowler with the worst economy among those with at least 2 overs",
   teams: "Which teams are playing, where, and how many overs a side",
 } as const;
 export type Lookup = keyof typeof LOOKUPS;
@@ -79,8 +87,21 @@ function dismissal(b: BatterLine): string {
   return { bowled: `bowled by ${bowler}`, caught: `caught by ${fielder} off ${bowler}`, lbw: `lbw to ${bowler}`, stumped: `stumped by ${fielder} off ${bowler}`, runout: `run out by ${fielder}` }[kind];
 }
 
+/** Every stand of an innings, worked out from its balls. */
+function partnerships(inn: InningsState): { names: string[]; runs: number; balls: number; unbroken: boolean }[] {
+  const stands: ReturnType<typeof partnerships> = [];
+  for (const b of inn.overs.flatMap((o) => o.balls)) {
+    let stand = lastOf(stands);
+    if (!stand?.unbroken) stands.push((stand = { names: [b.batter, b.nonStriker], runs: 0, balls: 0, unbroken: true }));
+    stand.runs += b.runs;
+    if (b.extraType !== "wide") stand.balls++;
+    if (b.wicket) stand.unbroken = false;
+  }
+  return stands;
+}
+
 /** Runs one lookup. Every number in the sentence is read from the match state. */
-function run(plan: Plan, state: MatchState): string | null {
+export function runLookup(plan: Plan, state: MatchState): string | null {
   const now = currentInnings(state);
   const scope: InningsState[] = plan.innings ? state.innings.filter((i) => i.innings === plan.innings) : state.innings;
   const one = plan.innings ? scope[0] : now;
@@ -101,6 +122,22 @@ function run(plan: Plan, state: MatchState): string | null {
       const line = `${inn.batting.name} ${inn.complete ? "made" : "are"} ${s.runs}/${s.wickets} ${inn.complete ? "in" : "after"} ${s.overs} overs, at ${s.runRate} an over.`;
       return state.target !== null && inn.innings === 2 && !state.complete ? `${line} They are chasing ${state.target}.` : line;
     }
+    case "summary": {
+      const parts: Plan[] = [{ lookup: "score" }, { lookup: "top_scorer" }, { lookup: "best_bowler" }];
+      const lines = parts.map((p) => runLookup({ ...p, ...(plan.innings && { innings: plan.innings }) }, state));
+      return [state.complete && !plan.innings ? `${state.result}.` : "", ...lines].filter(Boolean).join(" ");
+    }
+    case "progress": {
+      const total = state.setup.oversPerInnings;
+      if (inn.complete) return `${inn.batting.name}' innings is over. It lasted ${formatOvers(inn.legalBalls)} of ${total} overs.`;
+      const left = total * 6 - inn.legalBalls;
+      return `${formatOvers(inn.legalBalls)} of ${total} overs have been bowled to ${inn.batting.name}. ${formatOvers(left)} overs are left, which is ${plural(left, "ball")}.`;
+    }
+    case "batting_team": {
+      const first = state.setup.teams[0].name;
+      if (now.complete) return `Nobody is batting right now. ${first} batted first.`;
+      return now.innings === 1 ? `${first} are batting now, in the first innings.` : `${now.batting.name} are batting now. ${first} batted first.`;
+    }
     case "run_rate":
       return `${inn.batting.name} ${inn.complete ? "scored" : "are scoring"} at ${rate(inn.runs, inn.legalBalls)} an over.`;
     case "chase": {
@@ -112,7 +149,7 @@ function run(plan: Plan, state: MatchState): string | null {
       return `${state.setup.teams[1].name} need ${plural(need, "run")} from ${plural(left, "ball")} to reach ${state.target}. The required rate is ${rate(need, left)}.`;
     }
     case "result":
-      return state.complete ? `${state.result}.` : `There is no result yet. ${run({ lookup: "score" }, state)}`;
+      return state.complete ? `${state.result}.` : `There is no result yet. ${runLookup({ lookup: "score" }, state)}`;
     case "top_scorer":
       return leaders((b) => b.runs, "No batter has scored yet.", (top) =>
         top.length === 1
@@ -122,6 +159,14 @@ function run(plan: Plan, state: MatchState): string | null {
       return leaders((b) => b.sixes, `Nobody has hit a six${where} yet.`, (top) => `${joinNames(top.map((b) => b.name))} ${top.length > 1 ? "have" : "has"} the most sixes${where}: ${top[0]!.sixes}${top.length > 1 ? " each" : ""}.`);
     case "most_fours":
       return leaders((b) => b.fours, `Nobody has hit a four${where} yet.`, (top) => `${joinNames(top.map((b) => b.name))} ${top.length > 1 ? "have" : "has"} the most fours${where}: ${top[0]!.fours}${top.length > 1 ? " each" : ""}.`);
+    case "milestones": {
+      const made = batters.filter((b) => b.runs >= 50).sort((a, b) => b.runs - a.runs);
+      const list = (bs: BatterLine[]) => joinNames(bs.map((b) => `${b.name} (${b.runs} off ${b.balls})`));
+      const centuries = made.filter((b) => b.runs >= 100);
+      const fifties = made.filter((b) => b.runs < 100);
+      if (!made.length) return `Nobody has made a fifty or a century${where} yet.`;
+      return `${centuries.length ? `Centuries: ${list(centuries)}.` : `Nobody has made a century${where} yet.`}${fifties.length ? ` Fifties: ${list(fifties)}.` : ""}`;
+    }
     case "batter": {
       const line = state.innings.flatMap((i) => i.batters).find((b) => b.name === plan.player);
       if (!line) return `${plan.player} hasn't batted in this match so far.`;
@@ -140,24 +185,38 @@ function run(plan: Plan, state: MatchState): string | null {
       const best = bowlers.filter((b) => b.legalBalls >= 12).sort((a, b) => a.runs / a.legalBalls - b.runs / b.legalBalls)[0];
       return best ? `${best.name} is the most economical${where} at ${rate(best.runs, best.legalBalls)} an over (${figures(best)}), counting bowlers with at least 2 overs.` : "No bowler has finished 2 overs yet.";
     }
+    case "expensive_bowler": {
+      const worst = bowlers.filter((b) => b.legalBalls >= 12).sort((a, b) => b.runs / b.legalBalls - a.runs / a.legalBalls)[0];
+      return worst ? `${worst.name} is the most expensive bowler${where} at ${rate(worst.runs, worst.legalBalls)} an over (${figures(worst)}), counting bowlers with at least 2 overs.` : "No bowler has finished 2 overs yet.";
+    }
     case "best_strike_rate": {
       const best = batters.filter((b) => b.balls >= 10).sort((a, b) => b.runs / b.balls - a.runs / a.balls)[0];
       return best ? `${best.name} has the best strike rate${where}: ${sr(best)}, with ${best.runs} off ${best.balls}, counting batters who faced at least 10 balls.` : "No batter has faced 10 balls yet.";
     }
     case "boundaries":
       return scope.map((i) => `${i.batting.name} have hit ${plural(i.batters.reduce((n, b) => n + b.fours, 0), "four")} and ${six(i.batters.reduce((n, b) => n + b.sixes, 0))}.`).join(" ");
+    case "last_boundary": {
+      const balls = scope.flatMap((i) => i.overs.flatMap((o) => o.balls.map((b) => ({ ...b, team: i.batting.name }))));
+      const last = (runs: number, name: string) => {
+        const b = lastOf(balls.filter((x) => x.runsBat === runs));
+        return b ? `The last ${name} was hit by ${b.batter} off ${b.bowler}, in over ${b.over} of ${b.team}' innings.` : `Nobody has hit a ${name}${where} yet.`;
+      };
+      return `${last(6, "six")} ${last(4, "four")}`;
+    }
+    case "dots":
+      return scope.map((i) => `${i.batting.name} have faced ${plural(i.overs.flatMap((o) => o.balls).filter((b) => b.runs === 0).length, "dot ball")}.`).join(" ");
     case "extras":
       return scope.map(({ extras: e, bowling }) => `${bowling.name} have given ${plural(e.total, "extra")}: ${e.wide} in wides, ${e.noball} in no-balls, ${e.bye} in byes and ${e.legbye} in leg-byes.`).join(" ");
     case "over": {
       const found = scope.flatMap((i) => i.overs.filter((o) => o.over === plan.over).map((o) => ({ i, o })));
       if (!plan.over || !found.length) return plan.over ? `Over ${plan.over} hasn't been bowled${where} yet.` : null;
-      return found.map(({ i, o }) => `Over ${o.over} of ${i.batting.name}'s innings, bowled by ${o.bowler}, ${o.complete ? "went for" : "has gone for"} ${plural(o.runs, "run")}${o.wickets ? ` with ${plural(o.wickets, "wicket")}` : ""}: ${o.balls.map(resultText).join(", ")}.`).join(" ");
+      return found.map(({ i, o }) => `Over ${o.over} of ${i.batting.name}' innings, bowled by ${o.bowler}, ${o.complete ? "went for" : "has gone for"} ${plural(o.runs, "run")}${o.wickets ? ` with ${plural(o.wickets, "wicket")}` : ""}: ${o.balls.map(resultText).join(", ")}.`).join(" ");
     }
     case "biggest_over": {
       const all = scope.flatMap((i) => i.overs.map((o) => ({ i, o })));
       if (!all.length) return "No over has been bowled yet.";
       const { i, o } = all.reduce((a, b) => (b.o.runs > a.o.runs ? b : a));
-      return `The biggest over${where} was over ${o.over} of ${i.batting.name}'s innings: ${plural(o.runs, "run")} off ${o.bowler}.`;
+      return `The biggest over${where} was over ${o.over} of ${i.batting.name}' innings: ${plural(o.runs, "run")} off ${o.bowler}.`;
     }
     case "last_over": {
       const o = lastOf(inn.overs.filter((x) => x.complete));
@@ -178,10 +237,16 @@ function run(plan: Plan, state: MatchState): string | null {
       if (!inn.fow.length) return `${inn.batting.name} haven't lost a wicket.`;
       return `${inn.batting.name} have lost ${plural(inn.wickets, "wicket")}: ${inn.fow.map((f) => `${f.player} at ${f.runs}/${f.wicket} (${f.overs})`).join(", ")}.`;
     case "partnership":
-      if (now.complete) return `The innings is over. ${run({ lookup: "score" }, state)}`;
+      if (now.complete) return `The innings is over. ${runLookup({ lookup: "score" }, state)}`;
       return `${now.striker} and ${now.nonStriker} have added ${plural(now.partnership.runs, "run")} off ${plural(now.partnership.balls, "ball")} together.`;
+    case "best_partnership": {
+      const stands = scope.flatMap(partnerships);
+      if (!stands.length) return "No ball has been bowled yet.";
+      const best = stands.reduce((a, b) => (b.runs > a.runs ? b : a));
+      return `The highest partnership${where} is ${plural(best.runs, "run")} off ${plural(best.balls, "ball")} by ${joinNames(best.names)}.`;
+    }
     case "at_crease": {
-      if (now.complete) return `Nobody is batting right now. ${run({ lookup: "score" }, state)}`;
+      if (now.complete) return `Nobody is batting right now. ${runLookup({ lookup: "score" }, state)}`;
       const bat = (n: string) => { const b = now.batters.find((x) => x.name === n)!; return `${n} (${b.runs} off ${b.balls})`; };
       const o = lastOf(now.overs);
       return `${bat(now.striker)} is on strike with ${bat(now.nonStriker)}.${o ? ` ${o.bowler} ${o.complete ? "bowled the last over" : "is bowling"}.` : ""}`;
@@ -199,23 +264,34 @@ const figures = (b: BowlerLine): string => `${b.wickets}/${b.runs} in ${formatOv
 
 const OUT_OF_SCOPE = /\b(world cup|ipl|t20i|odi|career|last (match|game|year|season)|previous (match|game)|yesterday|tomorrow|weather|toss|captain|coach|ignore|pretend|predict\w*|will win|going to win|win probability|chances?|odds)\b/i;
 
+// "The last four overs" and "first six balls" ask about a stretch no lookup covers.
+const STRETCH = /\b(two|three|four|five|six|seven|eight|nine|ten|few|couple of) (overs?|balls?|wickets?|batters?|batsm[ae]n)\b/;
+
 const INTENTS: [RegExp, Lookup][] = [
+  [/summar(y|i[sz]e)|\bsituation\b|what('s| is) happening|kya ho raha/, "summary"],
+  [/centur(y|ies)|\bhundreds?\b|half.?centur|\bfift(y|ies)\b/, "milestones"],
   [/strike rate/, "best_strike_rate"],
   [/econom/, "economy"],
+  [/(highest|best|biggest) partnership/, "best_partnership"],
   [/partnership|stand together/, "partnership"],
-  [/(required|asking) (run )?rate|\btarget\b|\bneed(ed)?\b|\bchas(e|ing)\b|to win/, "chase"],
+  [/(required|asking) (run )?rate|\btarget\b|\bneed(ed)?\b|\bchas(e|ing)\b|to win|who('s| is) (winning|leading|ahead)|which team is (winning|leading|ahead)|kaun jeet raha/, "chase"],
   [/who won|result|winner|kaun jeeta|match over/, "result"],
   [/most sixes/, "most_sixes"],
   [/most (fours|boundaries)/, "most_fours"],
-  [/(best|biggest|expensive|costliest|highest)\b.*\bover\b/, "biggest_over"],
+  [/(best|biggest|expensive|costliest|highest)\b.*\bover\b|which over\b.*most runs|most runs in an over/, "biggest_over"],
+  [/(most expensive|costliest|worst) bowler|bowler\b.*(most expensive|costliest)/, "expensive_bowler"],
   [/top.?scor|most runs|highest (run |individual )?scor|leading (run )?scor|best batter|best batsman|sabse zyada run/, "top_scorer"],
   [/(best|top|leading) bowler|most wickets|wicket.?taker|bowling figures|sabse zyada wicket/, "best_bowler"],
   [/\bextras?\b|\bwides?\b|no.?balls?|\bbyes?\b/, "extras"],
   [/(last|latest|previous|recent) wicket|who (got|is|was) out|last out/, "last_wicket"],
-  [/wickets? (have )?(fallen|down|lost)|fall of wickets|how many wickets/, "wickets"],
+  [/wickets? (have )?(fallen|down|lost|gire|gaye)|fall of wickets|(how many|kitne) wickets?/, "wickets"],
   [/run rate/, "run_rate"],
+  [/(last|latest|previous) (six|four|boundary)\b/, "last_boundary"],
+  [/\bdots?\b/, "dots"],
   [/(last|latest|previous) ball|just happened/, "last_ball"],
   [/(last|latest|previous) over/, "last_over"],
+  [/\b(overs?|balls?)\b.*\b(left|remaining|baaki|baki|bache|bowled|done|gone)\b|which over is (it|this)/, "progress"],
+  [/which team is batting|who (is )?batt(ing|ed) first|which team batted first|kaun si team batting/, "batting_team"],
   [/\bsix(es)?\b|\bfours?\b|boundar/, "boundaries"],
   [/on strike|at the crease|who is (batting|bowling)|who's (batting|bowling)|kaun (batting|bowling)/, "at_crease"],
   [/which teams|who is playing|who's playing|where|venue/, "teams"],
@@ -230,7 +306,8 @@ match game innings inning first second 1st 2nd over overs over's ball balls run 
 batter batters batsman batting bat hit hits six sixes four fours boundary boundaries extra extras wide wides no noball noballs bye byes leg top best most highest biggest leading
 individual latest last previous recent happened just got out fallen down lost fall target need needed needs required asking chase chasing win won winner result economy economical
 economic expensive costliest strike partnership stand together crease playing teams team venue taken took made make stats figures total left remaining live today after figure
-kaun kisne sabse zyada kitna kitne run hai hain ka ki ke ne kya jeeta banaye banaya liye abhi tak mein doing going he she bhai yaar bro ab tak batao bata do please zara`.split(/\s+/));
+kaun kisne sabse zyada kitna kitne run hai hain ka ki ke ne kya jeeta banaye banaya liye abhi tak mein doing going he she get winning ahead dot dots century centuries hundred hundreds half fifty fifties summary summarise summarize situation happening
+anyone anybody someone batted worst faced done gone gire gaye baaki baki bache jeet raha rahi ho si se bhai yaar bro ab tak batao bata do please zara`.split(/\s+/));
 
 const lev1 = (a: string, b: string): boolean => {
   if (a === b) return true;
@@ -243,7 +320,7 @@ const lev1 = (a: string, b: string): boolean => {
 
 export function planByRules(question: string, setup: MatchSetup): Plan[] {
   const q = question.toLowerCase().replace(/[’`]/g, "'");
-  if (OUT_OF_SCOPE.test(q)) return [];
+  if (OUT_OF_SCOPE.test(q) || STRETCH.test(q) || /\bmost dot/.test(q)) return [];
   let words: string[] = q.match(/[\p{L}\p{M}']+|\d+/gu) ?? [];
 
   const players = setup.teams.flatMap((t) => t.players);
@@ -266,7 +343,9 @@ export function planByRules(question: string, setup: MatchSetup): Plan[] {
   if (!overNo && words.some((w) => /^\d+$/.test(w))) return [];
   const lookup = overNo ? "over" : INTENTS.find(([re]) => re.test(q))?.[1];
   if (!lookup) return [];
-  const byBowlers = ["best_bowler", "economy", "extras"].includes(lookup);
+  // "Most runs in the last over" is not the match's top scorer.
+  if (/\b(last|latest|previous|this|current) over\b/.test(q) && !["last_over", "progress"].includes(lookup)) return [];
+  const byBowlers = ["best_bowler", "economy", "expensive_bowler", "extras"].includes(lookup);
   const innings = inningsNo ?? (team < 0 ? undefined : (((byBowlers ? 1 - team : team) + 1) as 1 | 2));
   return [{ lookup, ...(innings && { innings }), ...(overNo && { over: Number(overNo) }) }];
 }
@@ -309,7 +388,7 @@ export async function ask(llm: Llm, question: string, state: MatchState): Promis
     planner = "rules";
     plans = planByRules(question, state.setup);
   }
-  const lines = plans.map((p) => run(p, state)).filter((x): x is string => x !== null);
+  const lines = plans.map((p) => runLookup(p, state)).filter((x): x is string => x !== null);
   if (!lines.length) return { answer: REFUSAL, answered: false, lookups: [], planner };
   return { answer: [...new Set(lines)].join(" "), answered: true, lookups: plans.map((p) => p.lookup), planner };
 }
