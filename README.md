@@ -17,8 +17,9 @@ It runs on a free server that sleeps when nobody has used it for 15 minutes. If 
 | Role | Email | Password |
 | --- | --- | --- |
 | Fan | `fan@krikbuzz.example` | `howzat-2026` |
+| Admin | `admin@krikbuzz.example` | `umpire-198075f3` |
 
-You can also sign up with any email, and nothing is sent to it. To try the admin controls on your own machine, start the app with `ADMIN_EMAIL` and `ADMIN_PASSWORD` as shown under [Run it](#run-it), log in, and pick a match other than the demo to start and pause it.
+You can also sign up with any email, and nothing is sent to it. The admin login is made for reviewers. Log in with it and pick a match other than the demo to start and pause it. The demo itself can't be stopped.
 
 ## Feature status
 
